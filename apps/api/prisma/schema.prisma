@@ -1,0 +1,82 @@
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [postgis]
+}
+
+enum UnlockType {
+  TIME
+  LOCATION
+  TIME_AND_LOCATION
+}
+
+enum MessageStatus {
+  ACTIVE
+  EXPIRED
+  FLAGGED
+  BLOCKED
+}
+
+enum ReportReason {
+  HARASSMENT
+  THREAT
+  SPAM
+  ILLEGAL_CONTENT
+  SEXUAL_CONTENT
+  OTHER
+}
+
+model Message {
+  id                  String               @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  ciphertext          String               @db.Text
+  iv                  String               @db.VarChar(64)
+  authTag             String               @db.VarChar(64)
+  
+  // PostGIS Geography Point (4326)
+  location            Unsupported("geography(Point, 4326)")
+  
+  unlockRadiusMeters  Int
+  unlockType          UnlockType
+  unlockAt            DateTime?            @db.Timestamptz
+  expiresAt           DateTime?            @db.Timestamptz
+  status              MessageStatus        @default(ACTIVE)
+  
+  anonymousSessionId String?              @db.VarChar(255)
+  communityId         String?              @db.Uuid
+  
+  createdAt           DateTime             @default(now()) @db.Timestamptz
+  updatedAt           DateTime             @updatedAt @db.Timestamptz
+
+  reports             Report[]
+
+  @@index([status])
+  @@index([unlockAt])
+  @@index([expiresAt])
+  @@map("messages")
+}
+
+model Report {
+  id        String       @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  messageId String       @db.Uuid
+  reason    ReportReason
+  details   String?      @db.Text
+  createdAt DateTime     @default(now()) @db.Timestamptz
+
+  message   Message      @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@map("reports")
+}
+
+model Community {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name         String   @db.VarChar(100)
+  customDomain String?  @unique @db.VarChar(255)
+  createdAt    DateTime @default(now()) @db.Timestamptz
+
+  @@map("communities")
+}
